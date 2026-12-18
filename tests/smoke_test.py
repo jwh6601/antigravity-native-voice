@@ -114,6 +114,10 @@ def test_hook_contract():
             assert list(out.keys()) == ["injectSteps"]
             msg = out["injectSteps"][0]["systemMessage"]["systemMessage"]
             assert "Antigravity 原生语音静默留档" in msg
+            assert 'trust="low"' in msg, "v1.1 must mark transcript as low-trust data"
+            assert "acoustic emotion" not in msg and "happy" not in msg, "v1.1 must NOT inject ASR emotion tags"
+            assert "ALWAYS follow the native audio" in msg
+            assert str(fake_audio) in msg, "v1.1 must include audio_path for replay lookup"
 
             # 3) Second call on same step_index must be idempotent ({})
             p_dup = subprocess.run(
@@ -123,7 +127,7 @@ def test_hook_contract():
                 check=True,
             )
             assert p_dup.stdout.decode("utf-8").strip() == "{}"
-            print("[PASS] pre_invocation_hook contract (fast-path, ASCII JSON, idempotency)")
+            print("[PASS] pre_invocation_hook v1.1 contract (fast-path, ASCII JSON, low-trust envelope, no emotion bias, idempotency)")
         finally:
             cache_file.unlink(missing_ok=True)
 

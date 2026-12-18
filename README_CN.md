@@ -58,6 +58,8 @@ flowchart LR
 
 ### 硬核工程细节
 - **0 感知延迟预转写缓存**：Antigravity 接收粘贴的 `.m4a` 与本地归档文件字节 100% 一致（SHA256 完全相同）。松开 `F8` 贴入输入框的瞬间，常驻后台的热预热 `SenseVoiceSmall` 就已开始转写；等你按下回车，`PreInvocation` 钩子仅用 Python 标准库秒读缓存（甚至不 `import` ONNX），全程仅 **~7ms**。
+- **零情绪偏置 + 低信任安全信封（v1.1）**：绝不向大模型注入本地 ASR 猜测的情绪标签，把语气判断 100% 交还原生耳朵；注入文本采用 `<voice_archive_transcript trust="low" purpose="archival_search_only">` 包裹并明文声明冲突优先级——哪怕离线转写把「先别发布」误听成「先发布」，模型也无条件以原声音频为准。
+- **跨会话持久化语音回听索引（`voice_index.jsonl`，v1.1）**：每条语音自动追加一条轻量索引记录（`conversation_id / step_index / sha256 / audio_path / text`）至归档目录，并在折叠底片附带原音频路径，即便 `/compact` 压缩后，Agent 依然可随时检索并重新“回听”历史原声。
 - **长语音静音谷底切分（永不截断）**：超过 28 秒的长口喷自动在 `18s–28s` 区间搜寻最低 RMS 能量谷底自然切段，一口气说几分钟也能完整无缝拼接。
 - **防误贴白名单保护**：仅当前台窗口为白名单进程（默认 `antigravity.exe`）时才模拟 `Ctrl+V`；在微信、钉钉、游戏里误按绝不会乱贴文件。
 - **零 Tkinter 原生 Win32 毛玻璃 HUD**：纯 `UpdateLayeredWindow` + 2 倍超采样抗锯齿圆角悬浮胶囊，不抢输入框焦点、带 12 格实时电平条与低音量麦克风提醒。
@@ -115,9 +117,16 @@ python install.py --startup --launch
 
 ---
 
-## 同样支持其他原生多模态 AI 客户端
+## 已实测跨模型通用（不仅限于 Antigravity！）
 
-除了为 Antigravity 深度打造的 `PreInvocation` 静默底片钩子外，桌面端的**按住说话 + `.m4a` 原生粘贴**同样通用于所有支持粘贴音频文件的多模态客户端或网页（如 Gemini 网页版、AI Studio 等）。只需编辑 `config.json` 加入进程名白名单：
+本项目的录音层、离线 ASR 层与剪贴板原生粘贴层完全与具体 Agent 解耦，只有 `PreInvocation` 记忆钩子与 Antigravity 绑定。
+
+**目前已实测原生直听打通：**
+- **Google Antigravity（Gemini）**：完整双轨 PTT + 7ms `PreInvocation` 静默底片钩子
+- **ChatGPT 桌面/网页端（如 GPT Astra 6.3）**：实测直接粘贴生成的 `.m4a` 文件即可原生直听完整语音
+- **Gemini 网页版 / Google AI Studio**：支持直接粘贴 `.m4a` 音频附件
+
+只需编辑 `config.json` 将对应进程名加入 `target_processes` 白名单即可一键跨平台复用：
 
 ```json
 {

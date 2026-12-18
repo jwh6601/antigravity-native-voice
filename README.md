@@ -57,6 +57,8 @@ flowchart LR
 
 ### Key Engineering Highlights
 - **0ms Perceived Hook Latency**: Because Antigravity preserves uploaded `.m4a` bytes verbatim (identical SHA256 to your local archive), the background daemon pre-transcribes your clip *while you glance at the attachment card*. When you hit Enter, the `PreInvocation` hook hits the SHA256 cache using pure Python stdlib without even importing ONNX (~7ms total).
+- **Zero Emotion Bias & Low-Trust Safety Envelope (v1.1)**: Local ASR emotion tags are **never** injected into the model prompt so the native multimodal LLM judges tone and prosody purely from your raw voice. Transcripts are wrapped inside `<voice_archive_transcript trust="low" purpose="archival_search_only">` with explicit precedence rules — even if local ASR mishears *"don't ship"* as *"ship"*, the native audio always wins unconditionally.
+- **Persistent Audio Replay Index (`voice_index.jsonl`, v1.1)**: Every voice turn appends a lightweight record (`conversation_id`, `step_index`, `sha256`, `audio_path`, `text`) to `<archive_dir>/voice_index.jsonl`, and embeds `audio_path` in the folded metadata so agents can actively search or re-listen to historical audio even after `/compact`.
 - **Never Truncates Long Rants**: Audio longer than 28 seconds is automatically sliced at lowest-RMS silence valleys (`18s–28s` search window) before feeding `SenseVoiceSmall`, so 1–3 minute voice notes transcribe cleanly end-to-end.
 - **Anti-Mis-Paste Guard**: Only simulates `Ctrl+V` when a whitelisted process (`antigravity.exe` by default) is in the foreground. In any other app (WeChat, Slack, games), it quietly copies the `.m4a` to the clipboard without pasting.
 - **Zero-Tkinter Native Win32 HUD**: Uses `UpdateLayeredWindow` + 2x supersampled Pillow rendering for a crisp, click-through, focus-safe floating glass pill with a 12-bar live audio equalizer and low-mic warning.
@@ -116,11 +118,16 @@ Right-click the blue microphone icon in the Windows system tray anytime to open 
 
 ---
 
-## Works with Other Native-Audio Multimodal Clients Too
+## Works Across Native-Audio Multimodal Clients (Verified!)
 
-While the `PreInvocation` silent-archive hook is built specifically for Antigravity's lifecycle hook API, the Windows Push-to-Talk `.m4a` recorder + clipboard auto-paste works with **any desktop or browser app** that accepts pasted audio files (e.g., Gemini web, AI Studio, or future native-audio IDE clients).
+The core recorder, offline ASR, and clipboard auto-paste layers are **agent-agnostic** — only the `PreInvocation` hook is Antigravity-specific.
 
-Simply edit `config.json`:
+**Verified working natively today with:**
+- **Google Antigravity (Gemini)** — full dual-track PTT + 7ms `PreInvocation` archival hook
+- **ChatGPT Desktop / Web (e.g., GPT Astra 6.3)** — direct `.m4a` paste & native audio listening verified end-to-end
+- **Gemini Web / Google AI Studio** — direct `.m4a` paste into browser input boxes
+
+Simply add your preferred desktop app or browser process to `target_processes` in `config.json`:
 
 ```json
 {

@@ -264,13 +264,13 @@ def transcribe_file(audio_path: str, use_cache: bool = True, write_sidecar_txt: 
         ) else " ".join(texts)
         full_text = full_text.strip()
 
-        emo_raw = "NEUTRAL"
+        emo_raw = ""
         non_neutral = [e for e in emotions if e and e != "NEUTRAL"]
         if non_neutral:
             emo_raw = max(set(non_neutral), key=non_neutral.count)
         elif emotions:
             emo_raw = emotions[0]
-        emo_label = EMOTION_MAP.get(emo_raw, emo_raw or "neutral")
+        emo_label = EMOTION_MAP.get(emo_raw, emo_raw) if emo_raw else ""
 
         elapsed_ms = int((time.perf_counter() - t0) * 1000)
         result = {
@@ -296,10 +296,10 @@ def transcribe_file(audio_path: str, use_cache: bool = True, write_sidecar_txt: 
                 ap = Path(audio_path).resolve()
                 if str(ap).lower().startswith(str(archive_root).lower()):
                     txt_path = ap.with_suffix(".txt")
-                    txt_path.write_text(
-                        f"[{result['ts']} | {result['duration']}s | emotion:{emo_label}]\n{full_text}\n",
-                        encoding="utf-8",
-                    )
+                    meta = f"{result['ts']} | {result['duration']}s"
+                    if emo_label:
+                        meta += f" | local_emo:{emo_label}"
+                    txt_path.write_text(f"[{meta}]\n{full_text}\n", encoding="utf-8")
             except Exception:
                 pass
 
