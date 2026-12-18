@@ -1,0 +1,13 @@
+# Local user config & runtime artifacts
+config.json
+.runtime/
+models/
+__pycache__/
+*.py[cod]
+*.log
+*.m4a
+*.wav
+*.mp3
+*.tmp
+.DS_Store
+Thumbs.db

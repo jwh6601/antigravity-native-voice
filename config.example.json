@@ -1,0 +1,16 @@
+{
+  "hotkey": "F8",
+  "archive_dir": "",
+  "target_processes": [
+    "antigravity.exe"
+  ],
+  "min_record_seconds": 0.45,
+  "audio_bitrate": "64k",
+  "asr_enabled": true,
+  "asr_threads": 4,
+  "asr_language": "auto",
+  "write_sidecar_txt": true,
+  "ffmpeg_path": "",
+  "model_dir": "",
+  "pythonw_path": ""
+}
