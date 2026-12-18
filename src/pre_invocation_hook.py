@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """
-Antigravity Global PreInvocation Hook (v1.1): Silent Voice Transcript Archiver.
+Antigravity Global PostInvocation Hook (v1.2): Zero-Subtitle Silent Voice Archiver.
 
-v1.1 Improvements:
-- Zero Emotion Bias: never injects local ASR emotion labels into model context,
-  letting the native multimodal LLM judge tone/prosody directly from raw audio.
-- Low-Trust Data Envelope: wraps transcript in `<voice_archive_transcript trust="low">`
-  with explicit conflict-resolution precedence (native audio ALWAYS overrides ASR text).
-- Persistent Cross-Session Replay Index: appends `{conversation_id, step_index, sha256,
-  audio_path, text}` to `<archive_dir>/voice_index.jsonl` so agents can search or re-listen
-  to historical audio clips even after `/compact`.
+v1.2 Breakthrough (PostInvocation):
+- Eliminates "Subtitle Distraction Effect": during the live turn, the model hears 100% raw
+  native audio with ZERO ASR transcript text in view — maximizing acoustic sensitivity to
+  whispers, pauses, sighs, and irony, and physically eliminating any same-turn conflict
+  between raw audio and ASR typos.
+- Immediately after the model responds, PostInvocation silently injects the verbatim low-trust
+  transcript (<voice_archive_transcript trust="low">) into the trajectory in ~7ms so cross-turn
+  search, voice_index.jsonl replay lookup, and /compact persistence remain 100% intact.
 """
 import hashlib
 import json
@@ -195,7 +195,9 @@ def main():
         sys.stdout.write("{}")
         return
 
-    if payload.get("invocationNum", 0) != 0:
+    event_name = payload.get("hookEventName") or "PostInvocation"
+    inv_num = payload.get("invocationNum", 0)
+    if event_name == "PreInvocation" and inv_num != 0:
         sys.stdout.write("{}")
         return
 
@@ -277,7 +279,7 @@ def main():
         ]
     }
     total_ms = int((time.perf_counter() - t0) * 1000)
-    log(f"Injected step={step_idx} files={len(entries)} hits={[e[4] for e in entries]} total={total_ms}ms")
+    log(f"Injected v1.2 event={event_name} inv={inv_num} step={step_idx} files={len(entries)} hits={[e[4] for e in entries]} total={total_ms}ms")
     sys.stdout.write(json.dumps(out, ensure_ascii=True))
     sys.stdout.flush()
 

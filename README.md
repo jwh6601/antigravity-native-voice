@@ -3,7 +3,7 @@
 # 🎙️ Antigravity Native Voice
 
 **Stop feeding STT typos to a native multimodal AI.**  
-Hold `F8` to send **raw voice audio** directly to [Google Antigravity](https://antigravity.google) (or any native-audio multimodal client) — preserving every laugh, sigh, pause, and sarcasm — while an offline local ASR + `PreInvocation` lifecycle hook silently archives a **verbatim, `/compact`-proof transcript** in **<10ms** with **zero reply clutter**.
+Hold `F8` to send **raw voice audio** directly to [Google Antigravity](https://antigravity.google) (or any native-audio multimodal client) — preserving every laugh, whisper, sigh, pause, and sarcasm — while an offline local ASR + `PostInvocation` lifecycle hook silently archives a **verbatim, `/compact`-proof transcript** *after* the model finishes listening, in **<10ms** with **zero subtitle distraction** and **zero reply clutter**.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Platform: Windows](https://img.shields.io/badge/Platform-Windows%2010%2F11-0078D6.svg)](#requirements)
@@ -50,14 +50,15 @@ flowchart LR
 
     E -. "Background Thread<br/>(while you preview)" .-> S["Track B: Warm SenseVoiceSmall<br/>Offline ONNX (30x+ RT on CPU)"]
     S -. "SHA256 Keyed Cache<br/>+ companion .txt" .-> K[("SHA256 Cache")]
-    A -- "PreInvocation Hook<br/>(invocationNum == 0)" --> H["pre_invocation_hook.py<br/>~7ms Pure-Stdlib Cache Hit"]
+    M -- "PostInvocation Hook<br/>(after 100% raw blind listening)" --> H["pre_invocation_hook.py<br/>~7ms Pure-Stdlib Cache Hit"]
     K --> H
-    H --> T["Injects Collapsible systemMessage<br/>Persists Across /compact"]
+    H --> T["Injects Collapsible systemMessage<br/>+ voice_index.jsonl (/compact-proof)"]
 ```
 
 ### Key Engineering Highlights
-- **0ms Perceived Hook Latency**: Because Antigravity preserves uploaded `.m4a` bytes verbatim (identical SHA256 to your local archive), the background daemon pre-transcribes your clip *while you glance at the attachment card*. When you hit Enter, the `PreInvocation` hook hits the SHA256 cache using pure Python stdlib without even importing ONNX (~7ms total).
-- **Zero Emotion Bias & Low-Trust Safety Envelope (v1.1)**: Local ASR emotion tags are **never** injected into the model prompt so the native multimodal LLM judges tone and prosody purely from your raw voice. Transcripts are wrapped inside `<voice_archive_transcript trust="low" purpose="archival_search_only">` with explicit precedence rules — even if local ASR mishears *"don't ship"* as *"ship"*, the native audio always wins unconditionally.
+- **Zero-Subtitle Blind Listening (`PostInvocation` v1.2)**: Injecting a transcript *before* the model hears your voice causes a subtle *"Subtitle Distraction Effect"* — multimodal attention naturally leans on easy text and misses faint whispers or micro-pauses. By firing on **`PostInvocation`**, the model listens to your raw `.m4a` with **zero text transcript in view** on the active turn (also physically eliminating any same-turn conflict between raw audio and ASR typos), then silently writes the folded transcript into the trajectory ~7ms after replying.
+- **0ms Perceived Hook Latency**: Because Antigravity preserves uploaded `.m4a` bytes verbatim (identical SHA256 to your local archive), the background daemon pre-transcribes your clip *while you glance at the attachment card*. When `PostInvocation` runs, it hits the SHA256 cache using pure Python stdlib without even importing ONNX (~7ms total).
+- **Zero Emotion Bias & Low-Trust Safety Envelope**: Local ASR emotion tags are **never** injected into the model prompt so the native multimodal LLM judges tone and prosody purely from your raw voice. Archived transcripts are wrapped inside `<voice_archive_transcript trust="low" purpose="archival_search_only">` with explicit conflict precedence.
 - **Persistent Audio Replay Index (`voice_index.jsonl`, v1.1)**: Every voice turn appends a lightweight record (`conversation_id`, `step_index`, `sha256`, `audio_path`, `text`) to `<archive_dir>/voice_index.jsonl`, and embeds `audio_path` in the folded metadata so agents can actively search or re-listen to historical audio even after `/compact`.
 - **Never Truncates Long Rants**: Audio longer than 28 seconds is automatically sliced at lowest-RMS silence valleys (`18s–28s` search window) before feeding `SenseVoiceSmall`, so 1–3 minute voice notes transcribe cleanly end-to-end.
 - **Anti-Mis-Paste Guard**: Only simulates `Ctrl+V` when a whitelisted process (`antigravity.exe` by default) is in the foreground. In any other app (WeChat, Slack, games), it quietly copies the `.m4a` to the clipboard without pasting.

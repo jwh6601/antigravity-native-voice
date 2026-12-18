@@ -99,7 +99,7 @@ def write_config(ffmpeg_path: str):
 
 
 def install_hook():
-    step("Registering Antigravity global PreInvocation hook (~/.gemini/config/hooks.json)")
+    step("Registering Antigravity global PostInvocation hook (~/.gemini/config/hooks.json)")
     hooks_path = Path.home() / ".gemini" / "config" / "hooks.json"
     hooks_path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -119,7 +119,7 @@ def install_hook():
 
     data[HOOK_NAME] = {
         "enabled": True,
-        "PreInvocation": [
+        "PostInvocation": [
             {
                 "type": "command",
                 "command": cmd,
@@ -128,7 +128,7 @@ def install_hook():
         ],
     }
     hooks_path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(f"Merged hook `{HOOK_NAME}` into {hooks_path}")
+    print(f"Merged PostInvocation hook `{HOOK_NAME}` into {hooks_path}")
 
 
 def register_startup():

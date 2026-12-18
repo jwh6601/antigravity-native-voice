@@ -87,17 +87,18 @@ def test_hook_contract():
         )
 
         try:
-            # 1) invocationNum != 0 must fast-path to {}
+            # 1) PreInvocation invocationNum != 0 must fast-path to {}
             p_skip = subprocess.run(
                 [sys.executable, "-X", "utf8", str(hook_script)],
-                input=json.dumps({"invocationNum": 1, "transcriptPath": str(transcript)}).encode("utf-8"),
+                input=json.dumps({"hookEventName": "PreInvocation", "invocationNum": 1, "transcriptPath": str(transcript)}).encode("utf-8"),
                 capture_output=True,
                 check=True,
             )
             assert p_skip.stdout.decode("utf-8").strip() == "{}"
 
-            # 2) invocationNum == 0 must return strict ASCII protojson with injectSteps
+            # 2) PostInvocation must return strict ASCII protojson with injectSteps (even after model reply)
             payload = {
+                "hookEventName": "PostInvocation",
                 "invocationNum": 0,
                 "conversationId": "smoke-test-conv",
                 "transcriptPath": str(transcript),

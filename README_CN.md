@@ -3,7 +3,7 @@
 # 🎙️ Antigravity Native Voice
 
 **别再拿充满错字的语音转文字，去喂原生多模态大模型了。**  
-按住 `F8` 直接把**原生 `.m4a` 真声**贴进 [Google Antigravity](https://antigravity.google) 输入框——保留每一声笑场、叹气、停顿与阴阳怪气；与此同时，后台热预热的本地离线 `SenseVoiceSmall` + 官方 `PreInvocation` 生命周期钩子会在 **<10ms** 内把**完整文字底片**静默注入折叠的 `systemMessage`，做到**正文 0 字复读、`/compact` 永不失忆**。
+按住 `F8` 直接把**原生 `.m4a` 真声**贴进 [Google Antigravity](https://antigravity.google) 输入框——当轮 **0 字幕干扰、100% 裸耳直听**你的每一声笑场、气声悄悄话、叹气与停顿；等你收到回复的瞬间，后台热预热的离线 `SenseVoiceSmall` + 官方 `PostInvocation` 钩子在 **<10ms** 内把**完整文字底片**静默写入折叠的 `systemMessage` 与回听索引，做到**正文 0 字复读、当轮零冲突、`/compact` 永不失忆**。
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Platform: Windows](https://img.shields.io/badge/Platform-Windows%2010%2F11-0078D6.svg)](#环境要求)
@@ -51,14 +51,15 @@ flowchart LR
 
     E -. "后台守护线程<br/>(你瞄卡片的 1-2 秒内同步完成)" .-> S["轨道 B：热驻留 SenseVoiceSmall<br/>本地离线 ONNX (CPU 30x+ 实时率)"]
     S -. "按文件 SHA256 写缓存<br/>+ 同名 .txt 文本归档" .-> K[("SHA256 缓存")]
-    A -- "PreInvocation 全局钩子<br/>(仅 invocationNum == 0)" --> H["pre_invocation_hook.py<br/>~7ms 纯标准库秒中缓存"]
+    M -- "PostInvocation 全局钩子<br/>(当轮 100% 裸耳听完后触发)" --> H["pre_invocation_hook.py<br/>~7ms 纯标准库秒中缓存"]
     K --> H
-    H --> T["静默注入折叠 systemMessage<br/>扛住 /compact 永不失忆"]
+    H --> T["静默注入折叠 systemMessage<br/>+ voice_index.jsonl 扛 /compact"]
 ```
 
 ### 硬核工程细节
-- **0 感知延迟预转写缓存**：Antigravity 接收粘贴的 `.m4a` 与本地归档文件字节 100% 一致（SHA256 完全相同）。松开 `F8` 贴入输入框的瞬间，常驻后台的热预热 `SenseVoiceSmall` 就已开始转写；等你按下回车，`PreInvocation` 钩子仅用 Python 标准库秒读缓存（甚至不 `import` ONNX），全程仅 **~7ms**。
-- **零情绪偏置 + 低信任安全信封（v1.1）**：绝不向大模型注入本地 ASR 猜测的情绪标签，把语气判断 100% 交还原生耳朵；注入文本采用 `<voice_archive_transcript trust="low" purpose="archival_search_only">` 包裹并明文声明冲突优先级——哪怕离线转写把「先别发布」误听成「先发布」，模型也无条件以原声音频为准。
+- **零字幕裸耳盲听（`PostInvocation` v1.2 突破）**：实测发现，若在模型听音频*之前*就把转写文字注入眼前，会触发「字幕分心效应」——多模态注意力容易偷懒扫文字，反而削弱对极轻气声、悄悄话和微妙停顿的敏锐度。升级为 **`PostInvocation`** 后，模型当轮 **0 字幕 100% 裸耳直听原声**（顺带从物理上彻底根除了“当轮 ASR 错字与原声冲突”的可能），回答完后的 7ms 内再由钩子静默将底片写入轨迹。
+- **0 感知延迟预转写缓存**：Antigravity 接收粘贴的 `.m4a` 与本地归档文件字节 100% 一致（SHA256 完全相同）。松开 `F8` 贴入输入框的瞬间，常驻后台的热预热 `SenseVoiceSmall` 就已开始转写；触发 `PostInvocation` 钩子时仅用 Python 标准库秒读缓存（甚至不 `import` ONNX），全程仅 **~7ms**。
+- **零情绪偏置 + 低信任安全信封**：绝不向大模型注入本地 ASR 猜测的情绪标签，把语气判断 100% 交还原生耳朵；归档底片采用 `<voice_archive_transcript trust="low" purpose="archival_search_only">` 包裹并明文声明冲突优先级。
 - **跨会话持久化语音回听索引（`voice_index.jsonl`，v1.1）**：每条语音自动追加一条轻量索引记录（`conversation_id / step_index / sha256 / audio_path / text`）至归档目录，并在折叠底片附带原音频路径，即便 `/compact` 压缩后，Agent 依然可随时检索并重新“回听”历史原声。
 - **长语音静音谷底切分（永不截断）**：超过 28 秒的长口喷自动在 `18s–28s` 区间搜寻最低 RMS 能量谷底自然切段，一口气说几分钟也能完整无缝拼接。
 - **防误贴白名单保护**：仅当前台窗口为白名单进程（默认 `antigravity.exe`）时才模拟 `Ctrl+V`；在微信、钉钉、游戏里误按绝不会乱贴文件。
