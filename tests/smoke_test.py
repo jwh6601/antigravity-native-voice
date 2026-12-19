@@ -27,6 +27,8 @@ def test_config():
     cfg = config_loader.load_config()
     assert config_loader.get_hotkey_vk({"hotkey": "F8"}) == 0x77
     assert config_loader.get_hotkey_vk({"hotkey": "RALT"}) == 0xA5
+    assert config_loader.get_toggle_hotkey_vk({"toggle_hotkey": "F9"}) == 0x78
+    assert config_loader.get_toggle_hotkey_vk({"toggle_hotkey": "off"}) == 0
     assert "antigravity.exe" in config_loader.get_target_processes(cfg)
     print("[PASS] config_loader")
 

@@ -112,8 +112,10 @@ To ensure the model never wastes tokens repeating your audio transcript in its v
 
 ### 3. Use It!
 1. Focus Antigravity's chat input box.
-2. **Hold `F8`** and talk naturally (press `ESC` while holding to cancel cleanly).
-3. **Release `F8`** — the `.m4a` attachment card pastes into the input box. Preview if you want, then press **Enter** to send.
+2. Choose either recording mode (press `ESC` anytime while recording to cancel cleanly):
+   - **Push-to-Talk (`F8`)**: Hold `F8` to speak, release to paste (ideal for quick replies).
+   - **Hands-Free Toggle (`F9`)**: Tap `F9` once to start recording, scroll docs/code freely with both hands, then tap `F9` again to paste (ideal for code reviews & long specs).
+3. The `.m4a` attachment card pastes into the input box. Preview if you want, then press **Enter** to send.
 
 Right-click the blue microphone icon in the Windows system tray anytime to open your voice archive, re-copy the last clip, or toggle auto-start.
 

@@ -24,6 +24,7 @@ VK_MAP = {
 
 DEFAULT_CONFIG: Dict[str, Any] = {
     "hotkey": "F8",
+    "toggle_hotkey": "F9",
     "archive_dir": str(Path.home() / "VoiceArchive"),
     "target_processes": ["antigravity.exe"],
     "min_record_seconds": 0.45,
@@ -50,8 +51,8 @@ def load_config() -> Dict[str, Any]:
     return cfg
 
 
-def get_hotkey_vk(cfg: Dict[str, Any]) -> int:
-    raw = str(cfg.get("hotkey", "F8")).strip().upper()
+def _resolve_vk(raw_val: Any, fallback_vk: int) -> int:
+    raw = str(raw_val or "").strip().upper()
     if raw in VK_MAP:
         return VK_MAP[raw]
     if raw.startswith("0X"):
@@ -59,7 +60,18 @@ def get_hotkey_vk(cfg: Dict[str, Any]) -> int:
             return int(raw, 16)
         except ValueError:
             pass
-    return VK_MAP["F8"]
+    return fallback_vk
+
+
+def get_hotkey_vk(cfg: Dict[str, Any]) -> int:
+    return _resolve_vk(cfg.get("hotkey", "F8"), VK_MAP["F8"])
+
+
+def get_toggle_hotkey_vk(cfg: Dict[str, Any]) -> int:
+    raw = str(cfg.get("toggle_hotkey", "F9") or "").strip().upper()
+    if raw in ("", "NONE", "OFF", "DISABLED"):
+        return 0
+    return _resolve_vk(raw, VK_MAP["F9"])
 
 
 def get_archive_root(cfg: Dict[str, Any]) -> Path:

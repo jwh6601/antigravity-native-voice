@@ -38,6 +38,7 @@ from config_loader import (
     get_hotkey_vk,
     get_runtime_dir,
     get_target_processes,
+    get_toggle_hotkey_vk,
     load_config,
 )
 
@@ -45,7 +46,9 @@ CFG = load_config()
 ARCHIVE_ROOT = get_archive_root(CFG)
 LOG_PATH = get_runtime_dir() / "voice_input.log"
 HOTKEY_NAME = str(CFG.get("hotkey", "F8")).upper()
+TOGGLE_HOTKEY_NAME = str(CFG.get("toggle_hotkey", "F9") or "").upper()
 VK_HOTKEY = get_hotkey_vk(CFG)
+VK_TOGGLE = get_toggle_hotkey_vk(CFG)
 VK_ESCAPE = 0x1B
 VK_CONTROL = 0x11
 VK_V = 0x56
@@ -500,14 +503,20 @@ class LayeredPillHUD:
         if latest is not None:
             kind, args = latest
             if kind == "rec":
-                elapsed, level, low_warn = args
+                elapsed, level, low_warn, mode = args
                 self.hide_at = 0.0
                 mins, secs = divmod(int(elapsed), 60)
                 self.bar_hist = self.bar_hist[1:] + [max(0.10, min(1.0, level))]
                 dot = (245, 166, 35, 255) if low_warn else (255, 77, 90, 255)
-                sub = "Low mic input detected" if low_warn else f"Release {HOTKEY_NAME} to paste · ESC cancel"
+                if low_warn:
+                    sub = "Low mic input detected"
+                elif mode == "toggle":
+                    sub = f"Press {TOGGLE_HOTKEY_NAME} again to paste · ESC cancel"
+                else:
+                    sub = f"Release {HOTKEY_NAME} to paste · ESC cancel"
                 sub_col = (245, 166, 35, 255) if low_warn else (152, 162, 184, 255)
-                self._draw_pill(dot, f"Recording {mins:02d}:{secs:02d}", sub, bars=self.bar_hist, sub_rgba=sub_col)
+                title = f"Hands-Free {mins:02d}:{secs:02d}" if mode == "toggle" else f"Recording {mins:02d}:{secs:02d}"
+                self._draw_pill(dot, title, sub, bars=self.bar_hist, sub_rgba=sub_col)
             elif kind == "status":
                 title, sub, dot, ms = args
                 self._draw_pill(dot, title, sub, bars=None)
@@ -533,67 +542,91 @@ class AGYVoiceApp:
         self.last_file = None
         self.tray = None
 
+    def _finish_recording(self):
+        self.hud.post("status", "Encoding .m4a ...", "Please wait", (88, 166, 255, 255), 0)
+        try:
+            out_path, dur, sz = self.recorder.stop_and_encode(cancel=False)
+            if not out_path:
+                self.hud.post("hide")
+            else:
+                self.last_file = out_path
+                ok = set_clipboard_file(out_path)
+                kb = max(1, sz // 1024)
+                fg = get_foreground_process_name()
+                if ok and fg in TARGET_PROCESS_NAMES:
+                    send_ctrl_v()
+                    self.hud.post(
+                        "status",
+                        f"Pasted audio ({dur:.1f}s · {kb}KB)",
+                        "Preview in input box, press Enter to send",
+                        (63, 185, 80, 255),
+                        1600,
+                    )
+                elif ok:
+                    self.hud.post(
+                        "status",
+                        f"Copied audio ({dur:.1f}s · {kb}KB)",
+                        f"Active app ({fg or 'unknown'}) not whitelisted",
+                        (245, 166, 35, 255),
+                        2200,
+                    )
+                else:
+                    self.hud.post("status", "Clipboard write failed", "Saved to archive folder", (255, 77, 90, 255), 2200)
+                if ASR_ENABLED:
+                    threading.Thread(target=self._pre_transcribe, args=(out_path,), daemon=True).start()
+        except Exception as e:
+            log(f"Encode/paste error: {e}")
+            self.hud.post("status", "Encode failed", str(e)[:34], (255, 77, 90, 255), 2500)
+
     def _hotkey_loop(self):
-        recording = False
-        cancelled = False
+        rec_mode = None  # None | "hold" | "toggle"
+        cancelled_hold = False
+        toggle_prev = False
+        last_toggle_ts = 0.0
         while self.running:
+            now = time.time()
             key_down = is_key_down(VK_HOTKEY)
-            if key_down and not recording and not cancelled:
-                try:
-                    self.recorder.start()
-                    recording = True
-                except Exception as e:
-                    log(f"Start rec failed: {e}")
-                    self.hud.post("status", "Mic open failed", str(e)[:34], (255, 77, 90, 255), 2500)
-                    cancelled = True
-            elif recording:
-                elapsed = time.time() - self.recorder.started_at
+            toggle_down = bool(VK_TOGGLE) and is_key_down(VK_TOGGLE)
+            toggle_pressed = toggle_down and not toggle_prev and (now - last_toggle_ts > 0.25)
+            toggle_prev = toggle_down
+
+            if rec_mode is None:
+                if key_down and not cancelled_hold:
+                    try:
+                        self.recorder.start()
+                        rec_mode = "hold"
+                    except Exception as e:
+                        log(f"Start rec failed: {e}")
+                        self.hud.post("status", "Mic open failed", str(e)[:34], (255, 77, 90, 255), 2500)
+                        cancelled_hold = True
+                elif toggle_pressed:
+                    last_toggle_ts = now
+                    try:
+                        self.recorder.start()
+                        rec_mode = "toggle"
+                    except Exception as e:
+                        log(f"Start toggle rec failed: {e}")
+                        self.hud.post("status", "Mic open failed", str(e)[:34], (255, 77, 90, 255), 2500)
+                elif not key_down and cancelled_hold:
+                    cancelled_hold = False
+            else:
+                elapsed = now - self.recorder.started_at
                 if is_key_down(VK_ESCAPE):
                     self.recorder.stop_and_encode(cancel=True)
-                    recording = False
-                    cancelled = True
+                    if rec_mode == "hold":
+                        cancelled_hold = True
+                    rec_mode = None
                     self.hud.post("status", "Recording cancelled", "Discarded without touching clipboard", (140, 148, 168, 255), 1100)
-                elif not key_down:
-                    recording = False
-                    self.hud.post("status", "Encoding .m4a ...", "Please wait", (88, 166, 255, 255), 0)
-                    try:
-                        out_path, dur, sz = self.recorder.stop_and_encode(cancel=False)
-                        if not out_path:
-                            self.hud.post("hide")
-                        else:
-                            self.last_file = out_path
-                            ok = set_clipboard_file(out_path)
-                            kb = max(1, sz // 1024)
-                            fg = get_foreground_process_name()
-                            if ok and fg in TARGET_PROCESS_NAMES:
-                                send_ctrl_v()
-                                self.hud.post(
-                                    "status",
-                                    f"Pasted audio ({dur:.1f}s · {kb}KB)",
-                                    "Preview in input box, press Enter to send",
-                                    (63, 185, 80, 255),
-                                    1600,
-                                )
-                            elif ok:
-                                self.hud.post(
-                                    "status",
-                                    f"Copied audio ({dur:.1f}s · {kb}KB)",
-                                    f"Active app ({fg or 'unknown'}) not whitelisted",
-                                    (245, 166, 35, 255),
-                                    2200,
-                                )
-                            else:
-                                self.hud.post("status", "Clipboard write failed", "Saved to archive folder", (255, 77, 90, 255), 2200)
-                            if ASR_ENABLED:
-                                threading.Thread(target=self._pre_transcribe, args=(out_path,), daemon=True).start()
-                    except Exception as e:
-                        log(f"Encode/paste error: {e}")
-                        self.hud.post("status", "Encode failed", str(e)[:34], (255, 77, 90, 255), 2500)
+                elif rec_mode == "hold" and not key_down:
+                    rec_mode = None
+                    self._finish_recording()
+                elif rec_mode == "toggle" and toggle_pressed:
+                    last_toggle_ts = now
+                    rec_mode = None
+                    self._finish_recording()
                 else:
                     low_warn = (elapsed > 1.2 and self.recorder.peak_seen < 0.002)
-                    self.hud.post("rec", elapsed, self.recorder.level, low_warn)
-            elif not key_down and cancelled:
-                cancelled = False
+                    self.hud.post("rec", elapsed, self.recorder.level, low_warn, rec_mode)
             time.sleep(0.025)
 
     def _make_tray_icon(self):
@@ -643,8 +676,9 @@ class AGYVoiceApp:
             self.tray.stop()
 
     def _start_tray(self):
+        hint = f"Hold {HOTKEY_NAME} / Tap {TOGGLE_HOTKEY_NAME}" if VK_TOGGLE else f"Hold {HOTKEY_NAME}"
         menu = pystray.Menu(
-            pystray.MenuItem(f"Antigravity Native Voice (Hold {HOTKEY_NAME})", None, enabled=False),
+            pystray.MenuItem(f"Antigravity Native Voice ({hint})", None, enabled=False),
             pystray.Menu.SEPARATOR,
             pystray.MenuItem("Open Voice Archive", self._open_archive),
             pystray.MenuItem("Re-copy Last Voice Clip", self._re_copy_last),
@@ -652,7 +686,7 @@ class AGYVoiceApp:
             pystray.Menu.SEPARATOR,
             pystray.MenuItem("Quit", self._quit),
         )
-        self.tray = pystray.Icon("AntigravityNativeVoice", self._make_tray_icon(), f"Antigravity Native Voice (Hold {HOTKEY_NAME})", menu)
+        self.tray = pystray.Icon("AntigravityNativeVoice", self._make_tray_icon(), f"Antigravity Native Voice ({hint})", menu)
         self.tray.run()
 
     def _warmup_asr(self):
@@ -677,12 +711,13 @@ class AGYVoiceApp:
             log(f"Pre-ASR error: {e}")
 
     def run(self):
-        log(f"=== Antigravity Native Voice started (Hold {HOTKEY_NAME}) ===")
+        hint = f"Hold {HOTKEY_NAME} · Tap {TOGGLE_HOTKEY_NAME} hands-free" if VK_TOGGLE else f"Hold {HOTKEY_NAME} to talk"
+        log(f"=== Antigravity Native Voice started ({hint}) ===")
         self.hud.create_window()
         threading.Thread(target=self._hotkey_loop, daemon=True).start()
         threading.Thread(target=self._start_tray, daemon=True).start()
         threading.Thread(target=self._warmup_asr, daemon=True).start()
-        self.hud.post("status", "Antigravity Native Voice Ready", f"Hold {HOTKEY_NAME} to talk · Release to paste", (88, 166, 255, 255), 2400)
+        self.hud.post("status", "Antigravity Native Voice Ready", hint, (88, 166, 255, 255), 2400)
         while self.running:
             self.hud.pump_once()
             time.sleep(0.025)

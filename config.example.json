@@ -1,5 +1,6 @@
 {
   "hotkey": "F8",
+  "toggle_hotkey": "F9",
   "archive_dir": "",
   "target_processes": [
     "antigravity.exe"
